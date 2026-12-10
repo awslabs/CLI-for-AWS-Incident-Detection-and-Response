@@ -238,11 +238,17 @@ Select alarm type:
 Enter the EventBridge CustomEventBus ARN from your APM CloudFormation stack
 → EventBridge event bus ARN: arn:aws:events:us-east-1:123456789012:event-bus/idr-custom-bus
 
-Enter comma-separated alert identifiers that your APM sends
-→ Alert identifiers: error-counts,cpu-utilization,latency
+Enter comma-separated alert identifiers that your APM sends (e.g., 'error-counts,cpu-utilization,latency').
+Wrap an identifier that contains a comma in double quotes (e.g., '"Appointment, Menu lookup",latency'). Inside quotes, write a double quote as "".
+→ Alert identifiers: "Appointment, Menu lookup",cpu-utilization,latency
 
-✅ Configured 3 alert identifier(s)
+✅ Configured 3 alert identifier(s):
+  1. Appointment, Menu lookup
+  2. cpu-utilization
+  3. latency
 ```
+
+If the identifiers are empty or the quoting is malformed, the CLI shows an error and asks for the identifiers again. After two failed answers, it starts the alarm step again.
 
 ## What Happens After Submission
 

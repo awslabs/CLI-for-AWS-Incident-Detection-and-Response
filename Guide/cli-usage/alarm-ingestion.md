@@ -231,7 +231,7 @@ Step 7/12: Collect Alarms
 
 ### In case of APM Alarms
 
-Enter the APM alert identifiers manually (comma separated):
+Enter the APM alert identifiers separated by commas. Wrap an identifier that contains a comma in double quotes. Inside quotes, write a double quote as `""`. If an identifier contains a double quote, wrap the whole identifier in double quotes and write the inner quote twice, for example `"5"" pipe"`. The CLI lists the parsed identifiers and asks you to confirm them. The default answer is `n`, which asks for the identifiers again.
 
 ```
 Step 7/12: Collect Alarms
@@ -239,10 +239,19 @@ Step 7/12: Collect Alarms
 🏷️  APM Alert Identifiers
 
 Provide comma-separated alert identifiers that your APM sends (e.g., 'error-counts,cpu-utilization,latency').
-→ Enter alert identifiers (comma-separated): test1,test2,test3
+Wrap an identifier that contains a comma in double quotes (e.g., '"Appointment, Menu lookup",latency'). Inside quotes, write a double quote as "".
+→ Enter alert identifiers (comma-separated): "Scheduling 7 - X1 - Appointment, Menu lookup",test2,test3
+
+Parsed 3 alert identifier(s):
+  1. Scheduling 7 - X1 - Appointment, Menu lookup
+  2. test2
+  3. test3
+→ Are these alert identifiers correct? [y/n] (n): y
 
 ✅ Configured 3 alert identifier(s)
 ```
+
+If the quoting is malformed, for example a quote is not closed or text follows a closing quote, the CLI shows an error and asks again. After two empty or malformed answers, it returns to Step 5 (Select Alarm Type).
 
 ## Step 8: Confirm Configuration
 
@@ -295,7 +304,10 @@ Step 8/12: Confirm Configuration
 
 Event Bus: arn:aws:events:us-east-1:xxxxxxxxxxxx:event-bus/NewRelic-AWSIncidentDetectionResponse-EventBus
 
-Alert Identifiers: test1, test2, test3
+Alert Identifiers:
+  1. Scheduling 7 - X1 - Appointment, Menu lookup
+  2. test2
+  3. test3
 → Would you like to proceed with this configuration? (y): y
 ```
 

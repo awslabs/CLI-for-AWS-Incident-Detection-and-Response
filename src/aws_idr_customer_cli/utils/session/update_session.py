@@ -14,6 +14,13 @@ from aws_idr_customer_cli.utils.alarm_contact_collection import (
     collect_alarm_contact_info,
     display_alarm_contact_summary,
 )
+from aws_idr_customer_cli.utils.apm.apm_identifiers import (
+    APM_IDENTIFIER_MAX_ATTEMPTS,
+    APM_IDENTIFIER_QUOTING_HELP,
+    ApmIdentifierFormatError,
+    format_apm_identifiers,
+    parse_apm_identifiers,
+)
 from aws_idr_customer_cli.utils.constants import (
     DEFAULT_REGION,
     AlarmInputMethod,
@@ -249,13 +256,11 @@ class UpdateSession(InteractiveSession):
         # Collect APM identifiers
         self.ui.display_info(
             "Enter comma-separated alert identifiers that your APM sends "
-            "(e.g., 'error-counts,cpu-utilization,latency')"
+            "(e.g., 'error-counts,cpu-utilization,latency').\n"
+            + APM_IDENTIFIER_QUOTING_HELP
         )
-        identifiers_input = self.ui.prompt_input("Alert identifiers")
-        identifiers = [i.strip() for i in identifiers_input.split(",") if i.strip()]
-
+        identifiers = self._prompt_apm_identifiers()
         if not identifiers:
-            self.ui.display_error("At least one alert identifier is required")
             return {ACTION_KEY: "retry"}
 
         # Store in apm_ingestion (same structure as ingest-alarms APM)
@@ -267,9 +272,34 @@ class UpdateSession(InteractiveSession):
         self.submission.apm_ingestion = ApmIngestion(
             third_party_apm_identifier_list=[apm_source]
         )
-        self.ui.display_info(f"✅ Configured {len(identifiers)} alert identifier(s)")
+        self.ui.display_text(
+            format_apm_identifiers(
+                f"✅ Configured {len(identifiers)} alert identifier(s):", identifiers
+            )
+        )
         self._save_progress()
         return {}
+
+    def _prompt_apm_identifiers(self) -> List[str]:
+        """Prompt for alert identifiers, re-asking only for the identifiers.
+
+        Returns an empty list after APM_IDENTIFIER_MAX_ATTEMPTS empty or
+        malformed answers, so the caller can restart the step.
+        """
+        for _ in range(APM_IDENTIFIER_MAX_ATTEMPTS):
+            identifiers_input = self.ui.prompt_input("Alert identifiers")
+            try:
+                identifiers: List[str] = parse_apm_identifiers(identifiers_input)
+            except ApmIdentifierFormatError as e:
+                self.ui.display_error(str(e))
+                continue
+            if identifiers:
+                return identifiers
+            self.ui.display_error("At least one alert identifier is required")
+        self.ui.display_warning(
+            "Maximum attempts reached. Starting the alarm configuration again."
+        )
+        return []
 
     @session_step("Review and Submit", order=4)
     def submit_request(self) -> Dict[str, Any]:
@@ -317,8 +347,13 @@ class UpdateSession(InteractiveSession):
                     "APM Alarms to Add",
                     {
                         "EventBridge ARN": src.event_bridge_arn,
-                        "Identifiers": src.third_party_apm_identifiers,
+                        "Identifiers": len(src.third_party_apm_identifiers),
                     },
+                )
+                self.ui.display_text(
+                    format_apm_identifiers(
+                        "Alert identifiers:", src.third_party_apm_identifiers
+                    )
                 )
 
     def _create_support_case(self) -> str:

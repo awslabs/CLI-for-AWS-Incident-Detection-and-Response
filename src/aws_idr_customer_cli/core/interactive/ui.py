@@ -26,6 +26,7 @@ from rich.progress import (
     TimeElapsedColumn,
 )
 from rich.prompt import Confirm
+from rich.text import Text
 
 T = TypeVar("T")
 
@@ -54,6 +55,13 @@ class InteractiveUI(Generic[T]):
         if self._silent_mode:
             return
         self.console.print(f"\n[{style}]{message}[/{style}]")
+
+    def display_text(self, text: Text, style: str = "green") -> None:
+        """Display text as written, without Rich markup or emoji codes."""
+        if self._silent_mode:
+            return
+        self.console.print()
+        self.console.print(text, style=style)
 
     def display_warning(self, message: str) -> None:
         if self._silent_mode:
