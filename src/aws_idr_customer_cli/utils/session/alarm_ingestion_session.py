@@ -1,5 +1,5 @@
 from datetime import datetime, timezone
-from typing import Any, Dict, Optional, cast
+from typing import Any, Dict, List, Optional, cast
 
 from arnparse import arnparse
 from retry import retry
@@ -27,6 +27,12 @@ from aws_idr_customer_cli.utils.apm.apm_constants import (
     EVENTBRIDGE_NAME_VALIDATION_ERROR,
     EVENTBRIDGE_NO_BUSES_ERROR,
     IDR_EVENTBRIDGE_NAME_PATTERN,
+)
+from aws_idr_customer_cli.utils.apm.apm_identifiers import (
+    APM_IDENTIFIER_QUOTING_HELP,
+    ApmIdentifierFormatError,
+    format_apm_identifiers,
+    parse_apm_identifiers,
 )
 from aws_idr_customer_cli.utils.arn_utils import build_resource_arn_object
 from aws_idr_customer_cli.utils.constants import (
@@ -452,11 +458,12 @@ class AlarmIngestionSession(InteractiveSession):
         self.ui.display_info("🏷️  APM Alert Identifiers")
         self.ui.display_info(
             "Provide comma-separated alert identifiers that your APM sends "
-            "(e.g., 'error-counts,cpu-utilization,latency')."
+            "(e.g., 'error-counts,cpu-utilization,latency').\n"
+            + APM_IDENTIFIER_QUOTING_HELP
         )
 
         try:
-            identifiers = self._prompt_and_validate_apm_identifiers()
+            identifiers = self._collect_confirmed_apm_identifiers()
             if (
                 self.submission.apm_ingestion
                 and self.submission.apm_ingestion.third_party_apm_identifier_list
@@ -475,19 +482,42 @@ class AlarmIngestionSession(InteractiveSession):
             return {ACTION_KEY: ACTION_BACK}
 
     @retry(exceptions=ValidationError, tries=APM_VALIDATION_MAX_RETRIES)
-    def _prompt_and_validate_apm_identifiers(self) -> list:
+    def _prompt_and_validate_apm_identifiers(self) -> List[str]:
         """Prompt for and validate APM identifiers with retry."""
         identifiers_input = self.ui.prompt_input(
             "Enter alert identifiers (comma-separated)"
         ).strip()
 
-        identifiers = [i.strip() for i in identifiers_input.split(",") if i.strip()]
+        try:
+            identifiers: List[str] = parse_apm_identifiers(identifiers_input)
+        except ApmIdentifierFormatError as e:
+            self.ui.display_warning(str(e))
+            raise ValidationError("Malformed identifiers") from e
 
         if not identifiers:
             self.ui.display_warning(APM_ALERT_IDENTIFIER_REQUIRED_ERROR)
             raise ValidationError("Empty identifiers")
 
         return identifiers
+
+    def _collect_confirmed_apm_identifiers(self) -> List[str]:
+        """Prompt for identifiers until the user confirms the parsed list.
+
+        Rejecting the parsed list re-prompts without using up the validation
+        retries, which only count empty or malformed input.
+        """
+        while True:
+            identifiers: List[str] = self._prompt_and_validate_apm_identifiers()
+            self.ui.display_text(
+                format_apm_identifiers(
+                    f"Parsed {len(identifiers)} alert identifier(s):", identifiers
+                )
+            )
+            # Default to No, so pressing Enter cannot accept a wrongly split list.
+            if self.ui.prompt_confirm(
+                "Are these alert identifiers correct?", default=False
+            ):
+                return identifiers
 
     def _discover_cloudwatch_alarms(self) -> Dict[str, str]:
         """Discover or collect alarm ARNs based on selected method."""
@@ -598,8 +628,11 @@ class AlarmIngestionSession(InteractiveSession):
             ) in self.submission.apm_ingestion.third_party_apm_identifier_list:
                 self.ui.display_info(f"Event Bus: {eb_source.event_bridge_arn}")
                 if eb_source.third_party_apm_identifiers:
-                    identifiers = ", ".join(eb_source.third_party_apm_identifiers)
-                    self.ui.display_info(f"Alert Identifiers: {identifiers}")
+                    self.ui.display_text(
+                        format_apm_identifiers(
+                            "Alert Identifiers:", eb_source.third_party_apm_identifiers
+                        )
+                    )
 
         proceed = self.ui.prompt_confirm(
             "Would you like to proceed with this configuration?", default=True
@@ -629,8 +662,11 @@ class AlarmIngestionSession(InteractiveSession):
             ) in self.submission.apm_ingestion.third_party_apm_identifier_list:
                 self.ui.display_info(f"Event Bus: {eb_source.event_bridge_arn}")
                 if eb_source.third_party_apm_identifiers:
-                    identifiers = ", ".join(eb_source.third_party_apm_identifiers)
-                    self.ui.display_info(f"Alert Identifiers: {identifiers}")
+                    self.ui.display_text(
+                        format_apm_identifiers(
+                            "Alert Identifiers:", eb_source.third_party_apm_identifiers
+                        )
+                    )
 
         if self.submission.alarm_contacts:
             display_alarm_contact_summary(ui=self.ui, submission=self.submission)
